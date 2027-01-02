@@ -38,9 +38,9 @@ details>summary{cursor:pointer;list-style:none}
 const $=s=>document.querySelector(s),esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const f=n=>(Math.round((+n||0)*100)/100).toLocaleString('en-US',{maximumFractionDigits:2}),N=v=>+v||0;
 const PT=['عمر'],EXP=['رصيد','بطاقات إنترنت','ملصقات ومطبوعات'];
-let busy=false,lastP='',lastSig='',lastSigT=0,mixD={name:'',price:'',parts:[{pid:'',ml:''},{pid:'',ml:''}]},dtab='new',sepD=null,db,dl,S={cfg:null,tx:[]},rd={c:0,t:0},tab='home',me=null,dirty=0,dr=null,R=null,step=0,selDay=null;
+let aiLog=[],aiBusy=false,aiMem=null,aiNames={},busy=false,lastP='',lastSig='',lastSigT=0,mixD={name:'',price:'',parts:[{pid:'',ml:''},{pid:'',ml:''}]},dtab='new',sepD=null,db,dl,S={cfg:null,tx:[]},rd={c:0,t:0},tab='home',me=null,dirty=0,dr=null,R=null,step=0,selDay=null;
 try{me=localStorage.getItem('me')}catch(e){}
-const TABS=[['home','🏠','الرئيسية'],['sale','🧾','مبيعات'],['debt','📒','ديون'],['cust','👥','العملاء'],['stock','📦','بضاعة'],['fin','💰','مالية'],['stat','📊','الحالة'],['set','⚙️','إعدادات']];
+const TABS=[['home','🏠','الرئيسية'],['sale','🧾','مبيعات'],['debt','📒','ديون'],['cust','👥','العملاء'],['stock','📦','بضاعة'],['fin','💰','مالية'],['stat','🧠','المستشار'],['set','⚙️','إعدادات']];
 const pad=n=>String(n).padStart(2,'0'),day=ts=>{const d=new Date(ts);return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
 const sod=ts=>{const d=new Date(ts);return new Date(d.getFullYear(),d.getMonth(),d.getDate()).getTime()};
 const tm=ts=>new Date(ts).toLocaleTimeString('ar',{hour:'2-digit',minute:'2-digit'});
@@ -135,6 +135,85 @@ const q=T[i-1];if(q&&q.pid===t.pid&&q.ml===t.ml&&q.total===t.total&&(q.buyer||''
 Object.values(R.P).forEach(p=>{if(p.stock<-0.001)out.push({l:'d',x:'مخزون سالب في '+pn(p)+': '+f(p.stock)+' مل (بيع أكثر من الموجود أو خطأ في الرصيد)'});if(N(p.price)<=p.avg)out.push({l:'w',x:'سعر بيع '+pn(p)+' ('+f(p.price)+') أقل من التكلفة أو يساويها ('+f(p.avg)+')'})});
 if(R.cash<-0.001)out.push({l:'d',x:'رصيد الكاش سالب: '+f(R.cash)});Object.entries(R.W).forEach(([k,v])=>{if(v<-0.001)out.push({l:'d',x:'رصيد محفظة '+k+' سالب: '+f(v)})});return out}
 function auditCard(){const a=audit();return'<div class="c"><h3>🔍 فحص النظام</h3>'+(a.length?a.slice(0,15).map(x=>'<div class="a '+x.l+'">'+esc(x.x)+(x.id?' <button class="s g2" data-a="del" data-v="'+x.id+'">حذف</button>':'')+'</div>').join(''):'<div class="a i">✅ لا مشاكل: لا تكرارات ولا أسعار غريبة ولا مخزون سالب</div>')+'</div>'}
+const AIK='fv_ai',AI_DEF={gemini:'gemini-3.5-flash',anthropic:'claude-haiku-5-5'};
+const AI_SYS='أنت «مستشار فاير فيب»: خبير محاسبة وإدارة أعمال لمشروع صغير يبيع سوائل الفيب بالملي في قطاع غزة، وصاحبه عمر. أجب بالعربية البسيطة (لهجة فلسطينية خفيفة مقبولة) وبإيجاز وبنقاط واضحة. اعتمد فقط على البيانات المرفقة؛ إن نقصت معلومة فقل ذلك ولا تخترع أرقامًا، وأظهر خطوات الحساب عند الحاجة. لا تعطِ نصائح قانونية أو ضريبية قاطعة. قواعد المشروع: البيع بالملي لكل منتج (بنيكوتين أو بدونه) والميكسات منتجات مستقلة؛ الربح = سعر البيع − تكلفة الملي (متوسط مرجح لأسعار الشراء)؛ الربح على البيع بالدين يُحتسب عند السداد؛ تقسيم الربح: 50% لعمر و50% لتطوير البسطة؛ نظام أسبوعين بالتناوب: أسبوع عادي ثم أسبوع إنعاش يذهب فيه كل الربح لتطوير البسطة؛ المصاريف ودفعات أحمد (الشريك السابق) تُخصم من صندوق التطوير وليس من أرباح عمر؛ الديون القديمة مغلقة (للسداد فقط ونصف كل سداد مستحق لأحمد) والديون الجديدة لعمر وحده؛ رأس المال الصافي = كاش + محفظة − أرباح عمر غير المستلمة − المستحق لأحمد؛ الهالك والجرد يُسجَّلان كفروقات مخزون. إن اكتشفت مشكلة أو خطرًا فاذكره بوضوح مع خطوة عملية للتصرف.';
+function aiCfg(){try{const r=localStorage.getItem(AIK);if(r)return JSON.parse(r)}catch(e){}return aiMem||{p:'gemini',k:'',m:AI_DEF.gemini,h:true}}
+function aiStore(o){aiMem=o;try{localStorage.setItem(AIK,JSON.stringify(o))}catch(e){}}
+function fmtAI(t){return esc(t).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/\n/g,'<br>')}
+function ana(){const T0=sod(Date.now()),k=i=>day(T0-i*864e5),d={};for(let i=0;i<28;i++)d[k(i)]={s:0,ml:0,n:0};
+S.tx.forEach(t=>{if(t.type==='sale'&&d[day(t.ts)]){const x=d[day(t.ts)];x.s+=t.total;x.ml+=t.ml;x.n++}});
+const sum=(a,b,g)=>{let v=0;for(let i=a;i<=b;i++)v+=g(k(i));return v};
+const PR={};Object.values(R.P).forEach(p=>PR[p.id]={p,ml:0,tot:0,pf:0,last:0});
+S.tx.forEach(t=>{if(t.type!=='sale')return;const x=PR[t.pid];if(!x)return;x.last=Math.max(x.last,t.ts);if(T0-sod(t.ts)<=13*864e5){x.ml+=t.ml;x.tot+=t.total;x.pf+=(R.SP[t.id]||{}).pf||0}});
+return{d,k,T0,PR,sales:(a,b)=>sum(a,b,x=>d[x].s),mls:(a,b)=>sum(a,b,x=>d[x].ml),prof:(a,b)=>sum(a,b,x=>R.daily[x]||0),exp:(a,b)=>sum(a,b,x=>R.dE[x]||0)}}
+function insights(){const a=ana(),out=[],add=(l,t,x)=>out.push({l,t,x});
+if(S.tx.filter(t=>t.type==='sale').length<5)return[{l:'i',t:'بيانات قليلة',x:'سجّل مبيعات أكثر ليبدأ التحليل بالظهور.'}];
+const s1=a.sales(0,6),s0=a.sales(7,13),p1=a.prof(0,6),p0=a.prof(7,13),p14=a.prof(0,13),e14=a.exp(0,13),P=Object.values(a.PR),T=P.reduce((x,y)=>x+y.tot,0),F=P.reduce((x,y)=>x+y.pf,0),avg=p14/14;
+if(s0>0){const ch=(s1-s0)/s0*100;add(ch<-15?'d':ch<0?'w':'i','اتجاه المبيعات','مبيعات آخر 7 أيام '+f(s1)+'₪ مقابل '+f(s0)+'₪ في الأسبوع السابق ('+(ch>=0?'+':'')+f(ch)+'%).'+(ch<-15?' هبوط واضح: راجع العملاء المنقطعين والبضاعة الناقصة.':''))}else if(s1>0)add('i','اتجاه المبيعات','مبيعات آخر 7 أيام '+f(s1)+'₪.');
+add(avg<=0?'d':'i','الربح','متوسط ربح المبيعات اليومي (آخر 14 يومًا) '+f(avg)+'₪، والتوقع الشهري '+f(avg*30)+'₪ إن استمر الوضع.'+(p0>0&&p1<p0?' ربح هذا الأسبوع ('+f(p1)+'₪) أقل من السابق ('+f(p0)+'₪).':''));
+if(T>0)add(F/T<0.3?'w':'i','هامش الربح','هامش ربح المبيعات (آخر 14 يومًا) '+f(F/T*100)+'%.'+(F/T<0.3?' منخفض: راجع أسعار البيع وتكاليف الشراء.':''));
+if(p14>0&&e14/p14>0.3)add('w','المصاريف','المصاريف '+f(e14/p14*100)+'% من ربح المبيعات خلال 14 يومًا ('+f(e14)+'₪).');
+const low=[],slow=[],dead=[];let slowV=0;
+P.forEach(x=>{const ad=x.ml/14,cv=ad>0?x.p.stock/ad:Infinity;if(x.p.stock<=0&&ad>0)low.push(pn(x.p)+' (نفد)');else if(cv<5)low.push(pn(x.p)+' (يكفي '+Math.round(cv)+' أيام)');
+if(x.p.stock>0&&x.ml===0&&(Date.now()-x.last>14*864e5)){slow.push(pn(x.p));slowV+=x.p.stock*x.p.avg}
+if(x.tot>0&&x.pf/x.tot<0.15)dead.push(pn(x.p)+' ('+f(x.pf/x.tot*100)+'%)')});
+if(low.length)add('d','بضاعة توشك على النفاد','اطلب قريبًا: '+low.slice(0,6).join('، ')+'.');
+if(slow.length)add('w','بضاعة راكدة','لم تُبَع منذ أكثر من 14 يومًا: '+slow.slice(0,5).join('، ')+' (تكلفتها '+f(slowV)+'₪). فكّر بعروض أو ميكس.');
+if(dead.length)add('w','هامش ضعيف','منتجات هامشها أقل من 15%: '+dead.slice(0,4).join('، ')+'.');
+const top=P.filter(x=>x.pf>0).sort((x,y)=>y.pf-x.pf).slice(0,2);if(top.length)add('i','أربح المنتجات','أكثر ما جلب ربحًا: '+top.map(x=>pn(x.p)+' ('+f(x.pf)+'₪)').join('، ')+'. ركّز على توفيرها.');
+if(R.debts>0){const ratio=R.debts/Math.max(R.net,1);const all=[...Object.entries(R.D),...Object.entries(R.Do)].map(([n,d])=>[n,d.amt]).filter(x=>x[1]>0),tot=all.reduce((x,y)=>x+y[1],0),mx=all.sort((x,y)=>y[1]-x[1])[0];
+const T30=Date.now()-30*864e5,col=S.tx.filter(t=>t.type==='pay'&&t.ts>=T30).reduce((x,t)=>x+t.amount,0),nw=S.tx.filter(t=>t.ts>=T30&&((t.type==='sale'&&t.debt)||t.type==='dbt')).reduce((x,t)=>x+(t.total||t.amount),0);
+add(ratio>0.5?'w':'i','الديون','إجمالي الديون '+f(R.debts)+'₪ ('+f(ratio*100)+'% من رأس المال الصافي).'+(nw>0?' في آخر 30 يومًا حُصِّل '+f(col)+'₪ مقابل دين جديد '+f(nw)+'₪.':'')+(mx&&mx[1]/tot>0.25?' أكبر مدين يمثل '+f(mx[1]/tot*100)+'% من الديون.':''))}
+try{const cs=custStats();if(cs.top.length>=3){const all=cs.all.reduce((x,c)=>x+c.ml,0),t3=cs.top.reduce((x,c)=>x+c.ml,0);if(all>0&&t3/all>0.5)add('w','الاعتماد على عملاء قلائل','أفضل 3 عملاء يمثلون '+f(t3/all*100)+'% من الكميات. فقدان أحدهم يؤثر عليك.')}
+if(cs.lost.length)add('w','عملاء منقطعون','انقطع مؤخرًا: '+cs.lost.slice(0,4).map(c=>c.n+' ('+c.gap+' أيام)').join('، ')+'. تواصل معهم.')}catch(e){}
+const ad=Object.entries(R.adj).filter(([k,v])=>Math.abs(v.ml)>0.001);if(ad.length)add('w','هالك وفروقات','مسجّل: '+ad.map(([k,v])=>k+' '+f(v.ml)+' مل ('+f(v.cost)+'₪)').join('، ')+'.');
+if(R.cap<0)add('w','صندوق التطوير','صندوق تطوير البسطة سالب ('+f(R.cap)+'₪) لأن المصاريف ودفعات أحمد أكبر من الأرباح المخصصة له.');
+if(cyc(Date.now()).rec)add('i','أسبوع الإنعاش','نحن في أسبوع إنعاش: كل الربح يذهب لتطوير البسطة، وينتهي بعد '+cyc(Date.now()).left+' يوم.');
+return out.sort((x,y)=>'dwi'.indexOf(x.l)-'dwi'.indexOf(y.l))}
+const QA=[['week','ملخص الأسبوع'],['best','أي منتج أربح؟'],['buy','ماذا أشتري؟'],['debt','أكبر المدينين'],['proj','توقع الشهر'],['cust','عملائي']];
+function qaAnswer(id){const a=ana(),P=Object.values(a.PR);
+if(id==='week'){const s=a.sales(0,6),p=a.prof(0,6),e=a.exp(0,6);return'آخر 7 أيام:\n• المبيعات '+f(s)+'₪ ('+f(a.mls(0,6))+' مل)\n• ربح المبيعات '+f(p)+'₪\n• المصاريف '+f(e)+'₪\n• الصافي بعد المصاريف '+f(p-e)+'₪\nالأسبوع السابق: مبيعات '+f(a.sales(7,13))+'₪ وربح '+f(a.prof(7,13))+'₪.'}
+if(id==='best'){const L=P.filter(x=>x.tot>0).sort((x,y)=>y.pf-x.pf).slice(0,3);return L.length?'أربح المنتجات (آخر 14 يومًا):\n'+L.map((x,i)=>(i+1)+'. '+pn(x.p)+': ربح '+f(x.pf)+'₪ من '+f(x.ml)+' مل (ربح/مل '+f(x.ml?x.pf/x.ml:0)+'₪)').join('\n'):'لا مبيعات كافية بعد.'}
+if(id==='buy'){const L=[];let tot=0;P.forEach(x=>{const ad=x.ml/14;if(ad<=0)return;const cv=x.p.stock/ad,need=ad*14-x.p.stock;if(cv<10&&need>0){const c=need*x.p.avg;tot+=c;L.push('• '+pn(x.p)+': الموجود '+f(x.p.stock)+' مل'+(x.p.stock<0?' ⚠️ سالب، راجع الجرد':'')+' ('+f(Math.max(0,cv))+' يوم)، اشترِ حوالي '+Math.ceil(need)+' مل (≈ '+f(c)+'₪)')}});return L.length?'للوصول إلى تغطية 14 يومًا:\n'+L.join('\n')+'\nالميزانية التقريبية: '+f(tot)+'₪ (بحسب متوسط تكلفتك الحالية).':'المخزون يكفي 10 أيام أو أكثر لكل المنتجات المباعة.'}
+if(id==='debt'){const all=[...Object.entries(R.D).map(([n,d])=>[n,d.amt,'جديد',d.last]),...Object.entries(R.Do).map(([n,d])=>[n,d.amt,'قديم',d.last])].filter(x=>x[1]>0).sort((x,y)=>y[1]-x[1]).slice(0,5);return all.length?'أكبر المدينين:\n'+all.map((x,i)=>(i+1)+'. '+x[0]+': '+f(x[1])+'₪ ('+x[2]+'، آخر حركة منذ '+Math.floor((Date.now()-x[3])/864e5)+' يومًا)').join('\n')+'\nإجمالي الديون '+f(R.debts)+'₪.':'لا توجد ديون.'}
+if(id==='proj'){const av=a.prof(0,13)/14;return'بمتوسط ربح المبيعات اليومي آخر 14 يومًا ('+f(av)+'₪):\n• توقع الشهر: '+f(av*30)+'₪ قبل المصاريف\n• المصاريف الأخيرة: '+f(a.exp(0,13)/14*30)+'₪ شهريًا تقريبًا\n• الصافي المتوقع: '+f(av*30-a.exp(0,13)/14*30)+'₪\n(تقدير يفترض استمرار نفس الوتيرة).'}
+if(id==='cust'){const cs=custStats();return(cs.top.length?'أفضل العملاء:\n'+cs.top.map((c,i)=>(i+1)+'. '+c.n+' — '+c.tags.join('، ')).join('\n'):'لا بيانات كافية عن العملاء.')+(cs.lost.length?'\n\nافتقدتهم:\n'+cs.lost.slice(0,5).map(c=>'• '+c.n+' منذ '+c.gap+' أيام').join('\n'):'')}
+return''}
+function qaLocal(q){const m=[[/اسبوع|أسبوع/,'week'],[/أربح|اربح|افضل منتج|أفضل منتج/,'best'],[/اشتري|شراء|اطلب|ينفد|نفاد|نواقص/,'buy'],[/دين|مدين|ديون/,'debt'],[/توقع|الشهر|شهري/,'proj'],[/عميل|عملاء|زبون|زبائن/,'cust']];for(const[r,id]of m)if(r.test(q))return qaAnswer(id);return null}
+function aiContext(hide){aiNames={};const nm={},ps=n=>{if(!hide)return n;if(!nm[n]){nm[n]='عميل '+(Object.keys(nm).length+1);aiNames[nm[n]]=n}return nm[n]},a=ana(),L=[];
+L.push('التاريخ: '+day(Date.now())+' | '+(cyc(Date.now()).rec?'أسبوع إنعاش':'أسبوع عادي')+' (يتبقى '+cyc(Date.now()).left+' يوم)');
+L.push('الأرصدة: كاش '+f(R.cash)+' | محافظ: '+Object.entries(R.W).map(([k,v])=>k+' '+f(v)).join('، ')+' | رأس المال الصافي '+f(R.net)+' | أرباح عمر غير المستلمة '+f(R.owe['عمر'])+' | صندوق التطوير '+f(R.cap)+' | مستحق لأحمد '+f(R.ahPos)+' | ديون جديدة '+f(R.dn)+' وقديمة '+f(R.dold));
+L.push('إجمالي ربح المبيعات '+f(R.profT)+' | إجمالي المصاريف '+f(R.expT)+' | قيمة البضاعة بالتكلفة '+f(R.sc)+' وبسعر البيع '+f(R.sv));
+L.push('\nالمنتجات (الاسم | الموجود مل | تكلفة/مل | بيع/مل | مباع 14 يومًا مل | ربح 14 يومًا):');
+Object.values(a.PR).forEach(x=>L.push('- '+pn(x.p)+' | '+f(x.p.stock)+' | '+f(x.p.avg)+' | '+f(x.p.price)+' | '+f(x.ml)+' | '+f(x.pf)));
+L.push('\nآخر 28 يومًا (التاريخ | مبيعات | مل | ربح | مصاريف):');
+for(let i=27;i>=0;i--){const k=a.k(i),x=a.d[k];if(x.n||R.dE[k]||R.daily[k])L.push(k+' | '+f(x.s)+' | '+f(x.ml)+' | '+f(R.daily[k]||0)+' | '+f(R.dE[k]||0))}
+L.push('\nالديون (الشخص | الرصيد | القائمة | منذ آخر حركة بالأيام):');
+[...Object.entries(R.D).map(([n,d])=>[n,d,'جديدة']),...Object.entries(R.Do).map(([n,d])=>[n,d,'قديمة'])].filter(x=>x[1].amt>0).sort((x,y)=>y[1].amt-x[1].amt).slice(0,25).forEach(x=>L.push('- '+ps(x[0])+' | '+f(x[1].amt)+' | '+x[2]+' | '+Math.floor((Date.now()-x[1].last)/864e5)));
+try{const cs=custStats();L.push('\nالعملاء (الاسم | أيام الشراء من 30 | مل | يدفع فورًا؟ | غياب بالأيام):');cs.all.slice(0,12).forEach(c=>L.push('- '+ps(c.n)+' | '+c.days.size+' | '+f(c.ml)+' | '+(c.tags.includes('يدفع فورًا')?'نعم':'لا')+' | '+c.gap))}catch(e){}
+const ad=Object.entries(R.adj);if(ad.length)L.push('\nالهالك والفروقات: '+ad.map(([k,v])=>k+' '+f(v.ml)+' مل = '+f(v.cost)+'₪').join('، '));
+L.push('\nآخر 60 حركة (التاريخ | النوع | المنتج | مل | المبلغ | الاسم):');
+[...S.tx].sort((x,y)=>y.ts-x.ts).slice(0,60).forEach(t=>{const p=R.P[t.pid];L.push(day(t.ts)+' '+tm(t.ts)+' | '+t.type+(t.debt?' (دين)':'')+' | '+(p?pn(p):'')+' | '+(t.ml!==undefined?f(t.ml):'')+' | '+f(t.total||t.amount||0)+' | '+ps(t.buyer||t.person||''))});
+return L.join('\n')}
+function unmask(t){return String(t).replace(/عميل\s?(\d+)/g,(m,n)=>aiNames['عميل '+n]||m)}
+async function aiCall(cf,q){const ctx=aiContext(cf.h),prev=aiLog.slice(0,-1).filter(m=>!m.err).slice(-6),T=[];
+[...prev,{r:'u',t:q}].forEach(m=>{if(!T.length&&m.r!=='u')return;const l=T[T.length-1];if(l&&l.r===m.r)l.t+='\n'+m.t;else T.push({r:m.r,t:m.t})});
+const sys=AI_SYS+'\n\nالبيانات الحالية للمشروع:\n'+ctx;let url,hd,body;
+if(cf.p==='anthropic'){url='https://api.anthropic.com/v1/messages';hd={'content-type':'application/json','x-api-key':cf.k,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'};body={model:cf.m,max_tokens:1800,system:sys,messages:T.map(m=>({role:m.r==='u'?'user':'assistant',content:m.t}))}}
+else{url='https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(cf.m)+':generateContent';hd={'content-type':'application/json','x-goog-api-key':cf.k};body={systemInstruction:{parts:[{text:sys}]},contents:T.map(m=>({role:m.r==='u'?'user':'model',parts:[{text:m.t}]})),generationConfig:{maxOutputTokens:1800,temperature:0.3}}}
+const res=await fetch(url,{method:'POST',headers:hd,body:JSON.stringify(body)}),j=await res.json().catch(()=>({}));
+if(!res.ok)throw new Error((j.error&&(j.error.message||j.error.status))||('HTTP '+res.status));
+const t=cf.p==='anthropic'?(j.content||[]).map(x=>x.text||'').join(''):((((j.candidates||[])[0]||{}).content||{}).parts||[]).map(x=>x.text||'').join('');
+if(!t)throw new Error('رد فارغ من المزوّد');return unmask(t)}
+async function aiRun(q){const cf=aiCfg();aiLog.push({r:'u',t:q});
+if(!cf.k){aiLog.push({r:'a',t:qaLocal(q)||'لم أفهم السؤال بدون ذكاء اصطناعي. جرّب الأزرار أعلاه، أو فعّل المستشار الذكي بإضافة مفتاح API من الإعداد أدناه.'});draw(1);return}
+aiBusy=true;draw(1);try{aiLog.push({r:'a',t:await aiCall(cf,q)})}catch(e){aiLog.push({r:'a',err:1,t:'⚠️ تعذر الاتصال بالذكاء الاصطناعي: '+((e&&e.message)||e)})}aiBusy=false;draw(1)}
+function aiSet(cf){return'<details style="margin-top:10px"><summary><b>⚙️ إعداد الذكاء الاصطناعي (اختياري)</b></summary><div class="mu" style="margin:6px 0">لتشغيل مستشار ذكاء اصطناعي كامل يقرأ بياناتك، ضع مفتاح API خاصًا بك. يُحفظ على هذا الجوال فقط ولا يُرفع لأي مكان. عند كل سؤال تُرسَل ملخصات أرقامك وآخر الحركات (بأسماء عملاء مستعارة إن فعّلت الإخفاء) إلى المزوّد الذي تختاره، وقد يكلّف الاستخدام حسب خطته. تحقق دائمًا من أرقامه.</div><select id="aiP"><option value="gemini"'+(cf.p==='gemini'?' selected':'')+'>Google Gemini</option><option value="anthropic"'+(cf.p==='anthropic'?' selected':'')+'>Anthropic Claude</option></select><input id="aiM" value="'+esc(cf.m)+'" placeholder="اسم النموذج"><input id="aiK" type="password" placeholder="'+(cf.k?'•••••• مفتاح محفوظ (اتركه فارغًا للإبقاء عليه)':'مفتاح API')+'" autocomplete="off"><label class="mu"><input type="checkbox" id="aiH" style="width:auto"'+(cf.h?' checked':'')+'> إخفاء أسماء العملاء قبل الإرسال</label><button data-a="aiSave">حفظ الإعداد</button>'+(cf.k?'<button class="g2" data-a="aiClear">مسح المفتاح</button>':'')+'</details>'}
+function advisorCard(){const ins=insights(),cf=aiCfg(),has=!!cf.k;
+return'<div class="c"><h3>🧠 قراءة ذكية للحالة</h3>'+ins.map(x=>'<div class="a '+x.l+'"><b>'+esc(x.t)+'</b><br>'+esc(x.x)+'</div>').join('')+'</div>'+
+'<div class="c"><h3>💬 اسأل المستشار</h3><div class="mu">'+(has?'متصل بالذكاء الاصطناعي ('+(cf.p==='gemini'?'Gemini':'Claude')+'). أجوبة الأزرار محلية وفورية.':'الأزرار تجيب من حساباتك محليًا وبدون إنترنت. أضف مفتاحًا أدناه لتفعيل الذكاء الاصطناعي الكامل.')+'</div><div style="display:flex;flex-wrap:wrap;gap:6px;margin:8px 0">'+QA.map(q=>'<button class="s g2" data-a="qa" data-v="'+q[0]+'">'+q[1]+'</button>').join('')+(has?'<button class="s" data-a="aiFull">🔎 حلّل المشروع كاملًا</button>':'')+'</div>'+
+aiLog.map(m=>'<div style="margin:6px 0;padding:9px;border-radius:12px;background:'+(m.r==='u'?'#ff5a1f22':'var(--bg)')+'">'+fmtAI(m.t)+'</div>').join('')+(aiBusy?'<div class="mu">⏳ جارٍ التفكير…</div>':'')+
+'<textarea id="aiq" rows="2" placeholder="اكتب سؤالك، مثل: لماذا انخفض ربحي هذا الأسبوع؟" style="margin-top:8px"></textarea><button data-a="aiAsk">إرسال</button>'+(aiLog.length?'<button class="g2" data-a="aiReset">مسح المحادثة</button>':'')+aiSet(cf)+'</div>'}
 function sepNums(d){const pct=N(d.pct)/100,cn=R.cash+R.wt-R.owe['عمر']-R.owe['أحمد'],lg=N(d.log),dv=N(d.dev),db2=R.debts*N(d.col)/100,A=cn+R.sc+lg+dv+db2,oa=R.owe['أحمد'];return{pct,cn,lg,dv,db2,A,oa,share:pct*A,due:pct*A+oa}}
 function sepRes(d){const n=sepNums(d);const r=(a,b,x)=>'<div class="row"><'+(x?'b':'span')+'>'+a+'</'+(x?'b':'span')+'><b>'+f(b)+'</b></div>';
 return r('كاش + محفظة (بعد أرباح الشريكين غير المستلمة)',n.cn)+r('البضاعة بسعر التكلفة',R.sc)+r('لوجستيات',n.lg)+r('أجهزة',n.dv)+r('الديون المتوقع تحصيلها ('+f(R.debts)+' × '+f(d.col)+'%)',n.db2)+r('صافي أصول المشروع',n.A,1)+r('حصة أحمد من الأصول',n.share)+r('+ أرباحه غير المستلمة',n.oa)+'<div class="g" style="margin-top:8px">'+kp('إجمالي حصة أحمد',f(n.due)+'₪','pos')+kp('الباقي لعمر',f(n.A-n.share)+'₪')+'</div><button data-a="sepSet">تثبيت الفصل بهذه الأرقام</button>'}
@@ -172,7 +251,7 @@ fin(){const ls=[...S.tx].filter(t=>t.type==='exp'||t.type==='out'||t.type==='sep
 stat(){const ks=[];for(let i=13;i>=0;i--)ks.push(day(Date.now()-i*864e5));const vs=ks.map(k=>R.daily[k]||0),mx=Math.max(1,...vs.map(Math.abs)),w1=vs.slice(7).reduce((a,b)=>a+b,0),w0=vs.slice(0,7).reduce((a,b)=>a+b,0);
 const bars=vs.map((v,i)=>{const h=Math.abs(v)/mx*70;return'<rect x="'+(i*22+4)+'" y="'+(v>=0?80-h:80)+'" width="16" height="'+Math.max(1,h)+'" rx="3" fill="'+(v>=0?'var(--ac)':'var(--bad)')+'"/>'}).join('');
 const pr=[],up=w1>=w0;if(!up)pr.push('ربح آخر 7 أيام ('+f(w1)+'₪) أقل من الأسبوع السابق ('+f(w0)+'₪)');const ex7=S.tx.filter(t=>t.type==='exp'&&Date.now()-t.ts<7*864e5).reduce((a,t)=>a+t.amount,0);if(ex7>0&&ex7>0.4*Math.max(1,w1))pr.push('المصاريف تأكل أكثر من 40% من ربح المبيعات هذا الأسبوع');if(R.debts>0.5*Math.max(1,R.net))pr.push('الديون كبيرة مقارنة برأس المال النقدي، شدّدوا التحصيل');alerts().filter(a=>/نفد|شارف/.test(a[1])).forEach(a=>pr.push('نقص بضاعة يضيّع مبيعات: '+a[1].slice(2)));
-return'<div class="c"><h3>'+(up?'📈 المشروع في تقدم':'📉 المشروع في هبوط')+'</h3><div class="mu">ربح آخر 14 يومًا</div><svg viewBox="0 0 312 90" width="100%" role="img">'+bars+'</svg>'+(pr.length?pr.map(x=>'<div class="a w">'+esc(x)+'</div>').join(''):'<div class="a i">لا توجد مشاكل ظاهرة</div>')+'</div>'+
+return advisorCard()+'<div class="c"><h3>'+(up?'📈 المشروع في تقدم':'📉 المشروع في هبوط')+'</h3><div class="mu">ربح آخر 14 يومًا</div><svg viewBox="0 0 312 90" width="100%" role="img">'+bars+'</svg>'+(pr.length?pr.map(x=>'<div class="a w">'+esc(x)+'</div>').join(''):'<div class="a i">لا توجد مشاكل ظاهرة</div>')+'</div>'+
 '<div class="g">'+kp('إجمالي ربح المبيعات',f(R.profT)+'₪',R.profT<0?'neg':'pos')+kp('إجمالي المصاريف',f(R.expT)+'₪')+kp('الصافي بعد المصاريف',f(R.profT-R.expT)+'₪',(R.profT-R.expT)<0?'neg':'pos')+kp('استلمتَ من أرباحك',f(R.paid['عمر'])+'₪')+'</div>'+adjSummary()+auditCard()+'<div class="c" style="margin-top:12px"><h3>ملخص الشهور</h3>'+(Object.entries(R.mon).sort().reverse().map(([k,m])=>'<div class="row"><b>'+k+'</b><span>'+f(m.ml)+' مل • إيراد '+f(m.r)+' • ربح <b class="'+(m.p<0?'neg':'pos')+'">'+f(m.p)+'</b> • مصاريف '+f(m.e)+'</span></div>').join('')||'<span class="mu">لا بيانات</span>')+'</div>'+expCard('all')},
 set(){dr=dr||JSON.parse(JSON.stringify(S.cfg));const d=dr,ex=!!S.cfg,hd=ex&&!!S.cfg.startTs,L=ex?['المنتجات','الأرصدة','الدورة والديون']:['المنتجات','الأرصدة','الديون'],r2=x=>Math.round(N(x)*100)/100;
 let h=(ex?'':IMP())+'<div class="c"><h3>'+(ex?'الإعدادات':'🔥 أهلاً في Fire Vape — لنبدأ الإعداد')+'</h3><div class="steps">'+L.map((x,i)=>'<i class="'+(i<=step?'on':'')+'"></i>').join('')+'</div><b>القسم '+(step+1)+' من 3: '+L[step]+'</b>'+(ex?'<div class="mu">لكل قسم زر حفظ خاص به، ولا يغيّر الحفظ أي بيانات خارج هذا القسم.</div>':'')+'</div>';
@@ -217,6 +296,12 @@ async function wipe(fn){let n=0;for(const t of S.tx.filter(fn)){try{await db.col
 const IMP=()=>'<div class="c"><h3>📥 استيراد بياناتك السابقة</h3><div class="mu">اختر ملف النسخة الاحتياطية firevape-backup.json أو الصق محتواه، ثم اضغط استيراد. تُحمَّل المنتجات والديون والأرصدة تلقائيًا.</div><input type="file" id="impf" accept=".json,application/json"><textarea id="impt" rows="4" placeholder="أو الصق محتوى الملف هنا"></textarea><button data-a="imp">استيراد</button></div>';
 const NEWSTART=()=>!S.cfg?'':'<div class="c" style="margin-top:12px"><h3>🔄 بداية مرحلة جديدة</h3><div class="mu">يضبط رأس المال على ما بحوزتك فعليًا ويصفّر الأرباح من الآن. تبقى سجلات المبيعات والديون كما هي. الديون الحالية تصير «قديمة» (تُسدَّد فقط ويذهب نصف كل سداد لأحمد)، وأي دين جديد يُسجَّل في قائمة جديدة لك وحدك.</div><span class="mu">الكاش الورقي ₪</span><input id="nsC" type="number" inputmode="decimal" value="250"><span class="mu">رصيد المحفظة ₪</span><input id="nsW" type="number" inputmode="decimal" value="1100"><span class="mu">يوضع في محفظة</span><select id="nsN">'+(S.cfg.wallets||[]).map(w=>'<option>'+esc(w.name)+'</option>').join('')+'</select><button data-a="newStart">تصفير الأرباح وبدء المرحلة الجديدة</button></div>';
 const A={logout(){if(window.FBsignOut)window.FBsignOut()},
+aiSave(){const o=aiCfg(),k=V('aiK').trim(),pv=V('aiP');aiStore({p:pv,m:V('aiM').trim()||AI_DEF[pv],k:k||o.k,h:$('#aiH').checked});toast('تم الحفظ ✓');draw(1)},
+aiClear(){aiStore({...aiCfg(),k:''});toast('تم مسح المفتاح');draw(1)},
+qa(v){const q=QA.find(x=>x[0]===v);aiLog.push({r:'u',t:q[1]});aiLog.push({r:'a',t:qaAnswer(v)});draw(1)},
+async aiAsk(){const q=($('#aiq').value||'').trim();if(!q||aiBusy)return;await aiRun(q)},
+async aiFull(){if(aiBusy)return;await aiRun('حلّل حالة المشروع كاملة: أهم الاتجاهات، وأهم 5 مشاكل محتملة مرتبة بالأهمية مع أرقام، وخطة عمل عملية للأسبوعين القادمين.')},
+aiReset(){aiLog=[];draw(1)},
 zeroO(){const v=R.owe['عمر'];if(Math.abs(v)<0.006)return toast('رصيد أرباحك صفر بالفعل');modal('<h3>تصفير أرباحك؟</h3><div class="mu">الرصيد الحالي '+f(v)+'₪ سيصبح صفرًا. يبقى المال في المشروع ولا يخرج من الصندوق.</div>',()=>{addTx({type:'zero',amount:Math.round(v*100)/100})})},
 async waste(){const ml=N(V('wm'));if(ml<=0)return toast('أدخل الكمية');const p=R.P[V('wp')];if(p&&ml>p.stock+0.001)return toast('أكبر من الموجود ('+f(p.stock)+' مل)',5000);if(await addTx({type:'adj',pid:V('wp'),ml:-ml,kind:V('wk')}))draw(1)},
 async count(){let n=0,tot=0;for(const e of document.querySelectorAll('.cnt')){if(e.value===''||String(e.value)===e.dataset.o)continue;const p=R.P[e.dataset.id];if(!p)continue;const d=Math.round((N(e.value)-p.stock)*100)/100;if(Math.abs(d)<0.006)continue;if(await addTx({type:'adj',pid:e.dataset.id,ml:d,kind:'جرد'},Date.now()+n)){n++;tot+=d}}
@@ -263,7 +348,7 @@ if(i==='tot'){$('#dt').textContent=f([...document.querySelectorAll('.dam')].redu
 document.addEventListener('change',e=>{const t=e.target;if(t.id==='impf'&&t.files&&t.files[0]){const r=new FileReader();r.onload=()=>{$('#impt').value=r.result};r.readAsText(t.files[0])}if(t.id==='dsel'&&t.value){selDay=t.value===day(Date.now())?null:t.value;draw(1)}
 if(t.dataset&&t.dataset.i==='debt')$('#sx').style.display=t.checked?'none':'grid';
 if(t.dataset&&t.dataset.i==='bp')$('#bn').style.display=t.value==='new'?'block':'none';
-if(t.id==='sp')salePrev(true)});
+if(t.id==='sp')salePrev(true);if(t.id==='aiP')$('#aiM').value=AI_DEF[t.value]||''});
 document.addEventListener('focusout',()=>setTimeout(()=>{const a=document.activeElement;if(dirty&&!(a&&/INPUT|SELECT|TEXTAREA/.test(a.tagName)))draw()},300));
 let lastD=day(Date.now());setInterval(()=>{const n=day(Date.now());if(n!==lastD){lastD=n;if(!selDay)draw(1)}},30000);
 window.startApp=(d,l,email)=>{db=d;dl=l;me=/^ahmad/i.test(email)?'أحمد':'عمر';rd={c:0,t:0};
